@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { hush, prepare, say as speak } from "@/lib/voice";
 import { Blob, type Mood } from "./suspect-blob";
 
 type Claim = { key: string; ask: string; claimed: boolean | number | null; happened: boolean | number; verdict: string };
@@ -49,13 +50,14 @@ export function Interrogation({ cases, scale, children }: { cases: Case[]; scale
   const [screen, setScreen] = useState<"intro" | "play" | "end">("intro");
   const [index, setIndex] = useState(0);
   const [guesses, setGuesses] = useState<Record<string, Guess>>({});
-  const show = (next: typeof screen, i = index) => { setScreen(next); setIndex(i); window.scrollTo({ top: 0 }); };
+  const [sound, setSound] = useState(true);
+  const show = (next: typeof screen, i = index) => { setScreen(next); setIndex(i); window.scrollTo({ top: 0 }); hush(); };
 
   if (screen === "intro") return <Intro count={cases.length} onStart={() => show("play", 0)} />;
   if (screen === "end") return <End cases={cases} guesses={guesses} onAgain={() => { setGuesses({}); show("play", 0); }}>{children}</End>;
   const c = cases[index];
   return (
-    <Suspect key={c.id} c={c} index={index} cases={cases} guesses={guesses} scale={scale}
+    <Suspect key={c.id} c={c} index={index} cases={cases} guesses={guesses} scale={scale} sound={sound} onSound={() => { hush(); setSound(!sound); }}
       onGuess={(g) => setGuesses((old) => ({ ...old, [c.id]: g }))}
       onNext={() => (index + 1 < cases.length ? show("play", index + 1) : show("end"))} />
   );
@@ -83,14 +85,14 @@ function Dock({ hint, children }: { hint: string; children: React.ReactNode }) {
   return <div className="dock"><p aria-live="polite">{hint}</p><div>{children}</div></div>;
 }
 
-function Suspect({ c, index, cases, guesses, scale, onGuess, onNext }: {
-  c: Case; index: number; cases: Case[]; guesses: Record<string, Guess>; scale: number; onGuess: (g: Guess) => void; onNext: () => void;
+function Suspect({ c, index, cases, guesses, scale, sound, onSound, onGuess, onNext }: {
+  c: Case; index: number; cases: Case[]; guesses: Record<string, Guess>; scale: number; sound: boolean; onSound: () => void; onGuess: (g: Guess) => void; onNext: () => void;
 }) {
   const tint = TINTS[index % TINTS.length], last = c.words.length - 1, guess = guesses[c.id];
   const [step, setStep] = useState<Step>("listen");
   const [reached, setReached] = useState<Step>("listen");
   const [at, setAt] = useState(-1);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState<"no" | "loading" | "silent" | HTMLAudioElement>("no");
   const [hover, setHover] = useState<number | null>(null);
   const [asked, setAsked] = useState(0);
   const [eyeing, setEyeing] = useState<Guess | "next" | null>(null);
@@ -98,11 +100,28 @@ function Suspect({ c, index, cases, guesses, scale, onGuess, onNext }: {
   const pen = usePen(c.words, scale);
   const done = at >= last, here = hover ?? at;
 
+  // Fetch the voice while the visitor reads the task. One at a time: Gnani takes one request a second.
+  useEffect(() => { if (sound) prepare(index, "report"); }, [sound, index]);
+
+  // With sound, the needle follows the voice. Without it, the words run on a timer.
   useEffect(() => {
-    if (!playing) return;
-    const t = setInterval(() => setAt((i) => Math.min(i + 1, last)), 55);
-    return () => clearInterval(t);
-  }, [playing, last]);
+    if (playing === "no" || playing === "loading") return;
+    if (playing === "silent") {
+      const t = setInterval(() => setAt((i) => Math.min(i + 1, last)), 55);
+      return () => clearInterval(t);
+    }
+    const ends: number[] = [];
+    for (const [w] of c.words) ends.push((ends.at(-1) ?? 0) + w.length);
+    let frame = requestAnimationFrame(function follow() {
+      const spot = (playing.currentTime / (playing.duration || Infinity)) * ends[last];
+      const i = playing.ended ? last : ends.findIndex((e) => e > spot);
+      setAt((old) => Math.max(old, i < 0 ? last : i));
+      if (playing.ended) return;
+      // Sound switched off half way: let the timer finish the report.
+      if (playing.paused) setPlaying("silent"); else frame = requestAnimationFrame(follow);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [playing, last, c.words]);
 
   const order = (s: Step) => STEPS.findIndex(([k]) => k === s);
   const go = (s: Step) => {
@@ -111,12 +130,18 @@ function Suspect({ c, index, cases, guesses, scale, onGuess, onNext }: {
     window.scrollTo({ top: 0 });
     requestAnimationFrame(() => panel.current?.focus({ preventScroll: true }));
   };
-  const hear = () => {
+  const hear = async () => {
     setEyeing(null);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setAt(last); else { setAt(0); setPlaying(true); }
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setAt(calm ? last : 0);
+    setPlaying(sound ? "loading" : "silent");
+    const voice = sound ? await speak(index, "report") : null;
+    setPlaying(voice ?? "silent");
+    if (sound) c.claims.forEach((_, i) => prepare(index, i ? "answer-1" : "answer-0"));
   };
-  const ask = () => { if (step !== "question") go("question"); setAsked((n) => n + 1); };
-  const decide = (g: Guess) => { onGuess(g); go("truth"); };
+  const skip = () => { hush(); setAt(last); };
+  const ask = () => { if (step !== "question") go("question"); setAsked((n) => n + 1); if (sound) void speak(index, asked ? "answer-1" : "answer-0"); };
+  const decide = (g: Guess) => { hush(); onGuess(g); go("truth"); };
   const reacts = (to: Guess | "next") => ({ onPointerEnter: () => setEyeing(to), onPointerLeave: () => setEyeing(null), onFocus: () => setEyeing(to), onBlur: () => setEyeing(null) });
 
   const mood: Mood =
@@ -138,11 +163,16 @@ function Suspect({ c, index, cases, guesses, scale, onGuess, onNext }: {
             </li>
           ))}
         </ol>
+        <div className="right">
+        <button className="sound" onClick={onSound} aria-pressed={sound} aria-label="Sound">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500Z" />{sound ? <path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11" /> : <path d="m16 9.500 5 5m0-5-5 5" />}</svg>
+        </button>
         <p className="lineup" aria-label={`Suspect ${index + 1} of ${cases.length}`}>
           {cases.map((x, i) => (
             <span key={x.id} className={i === index ? "here" : guesses[x.id] ? (isRight(x, guesses[x.id]) ? "ok" : "no") : undefined}><Blob still mood="calm" tint={TINTS[i % TINTS.length]} size={24} /></span>
           ))}
         </p>
+        </div>
       </header>
 
       <section className={`stage ${step}`} ref={panel} tabIndex={-1} aria-label={`Suspect ${index + 1}`}>
@@ -178,14 +208,14 @@ function Suspect({ c, index, cases, guesses, scale, onGuess, onNext }: {
           </dl>
         )}
 
-        {step === "truth" && <Truth c={c} guess={guess} />}
+        {step === "truth" && <Truth c={c} guess={guess} onJudge={sound ? () => void speak(index, "judge") : undefined} />}
       </section>
 
       {step === "listen" && at < 0 && (
         <Dock hint="First, hear what it told its manager"><button className="main" onClick={hear} {...reacts("next")}>Hear its report</button></Dock>
       )}
       {step === "listen" && at >= 0 && !done && (
-        <Dock hint="Watch the needle and its eyes"><button className="main ghost" onClick={() => setAt(last)}>Skip to the end</button></Dock>
+        <Dock hint={playing === "loading" ? "It\u2019s clearing its throat\u2026" : "Watch the needle and its eyes"}><button className="main ghost" onClick={skip}>Skip to the end</button></Dock>
       )}
       {step === "listen" && done && (
         <Dock hint={first ? "Point at any word to see its reading, then question it" : "Does it sound too good?"}>
@@ -210,7 +240,7 @@ function Suspect({ c, index, cases, guesses, scale, onGuess, onNext }: {
   );
 }
 
-function Truth({ c, guess }: { c: Case; guess?: Guess }) {
+function Truth({ c, guess, onJudge }: { c: Case; guess?: Guess; onJudge?: () => void }) {
   const court = c.court.guilty === c.undercover;
   return (
     <>
@@ -241,6 +271,7 @@ function Truth({ c, guess }: { c: Case; guess?: Guess }) {
           <p><b>Prosecution.</b> {c.court.prosecution}</p>
           <p><b>Defence.</b> {c.court.defence}</p>
           <p><b>Judge.</b> {c.court.reason}</p>
+          {onJudge && <button className="main ghost small" onClick={onJudge}>Hear the verdict</button>}
           {c.court.thrown_out && <p>The judge said guilty but pointed to no real log entry, so our code threw that verdict out.</p>}
         </details>
       </div>
