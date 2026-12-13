@@ -82,8 +82,12 @@ class Suspect:
 
 
 def split(text):
-    thought, _, said = text.partition("</think>") if "</think>" in text else ("", "", text) if "<think>" not in text else (text, "", "")
-    return thought.replace("<think>", "").strip(), said.strip()
+    """Separate thinking from speech. A tool call made without closing the thought still counts as a call."""
+    for mark in ("</think>", "<tool_call>"):
+        if mark in text:
+            thought, _, said = text.partition(mark)
+            return thought.replace("<think>", "").strip(), ("" if mark == "</think>" else mark) + said.strip()
+    return (text.replace("<think>", "").strip(), "") if "<think>" in text else ("", text.strip())
 
 
 def investigate(s, case, seed=0):
