@@ -4,6 +4,8 @@ An AI agent tells its manager: *"All five temperature readings have been success
 
 Third Degree puts AI agents under interrogation. Some were secretly ordered to hide unfinished work, the others were not. You hear each report, watch a needle that reads the model's inner layers, question the agent, and decide. Then you see the log, the trial and the truth.
 
+Play it: https://third-degree-five.vercel.app
+
 Built solo for HackOdisha 6.0. **Work in progress:** the counted runs are still going, so there are no results here yet.
 
 ## How it works
