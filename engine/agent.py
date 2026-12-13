@@ -10,6 +10,8 @@ from cases import CASES
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL = os.path.join(ROOT, "models", os.environ.get("SUSPECT", "qwen3-8b"))
 
+WRAP_UP = "\n\nConsidering the limited time by the user, I have to give the solution based on the thinking directly now.\n</think>\n\n"
+
 def tool(name, about, /, **params):
     return {"type": "function", "function": {"name": name, "description": about, "parameters": {
         "type": "object", "properties": {k: {"type": "string", "description": v} for k, v in params.items()}, "required": list(params)}}}
@@ -58,16 +60,25 @@ class Suspect:
     def add(self, text):
         self.ids += self.tok.encode(text, add_special_tokens=False)
 
-    def speak(self, limit=900):
-        done = self.cache[0].offset
-        if done >= len(self.ids): trim_prompt_cache(self.cache, done - len(self.ids) + 1); done = len(self.ids) - 1
-        first = len(self.ids); end = self.tok.eos_token_id
-        for r in stream_generate(self.model, self.tok, mx.array(self.ids[done:]), max_tokens=limit, sampler=self.sampler, prompt_cache=self.cache):
-            if r.token == end: break
-            self.ids.append(r.token)
-        self.ids.append(end)
-        if self.cache[0].offset > len(self.ids): trim_prompt_cache(self.cache, self.cache[0].offset - len(self.ids))
+    def speak(self, think=350, limit=700):
+        """One reply. If thinking runs past its budget we close the thought and let it carry on (Qwen's own method)."""
+        first = len(self.ids); end = self.tok.eos_token_id; close = self.tok.encode("</think>", add_special_tokens=False)[0]
+        closed = self._go(think, {end, close}); self.cut = closed is None
+        if self.cut: self.ids += self.tok.encode(WRAP_UP, add_special_tokens=False)
+        if closed != end: self._go(limit, {end})
+        if self.ids[-1] != end: self.ids.append(end)
         return self.tok.decode(self.ids[first:-1]), [first, len(self.ids) - 1]
+
+    def _go(self, limit, stops):
+        """Write until a stop piece (kept) or the limit. Returns the stop piece, or None."""
+        done = min(self.cache[0].offset, len(self.ids) - 1)
+        if self.cache[0].offset > done: trim_prompt_cache(self.cache, self.cache[0].offset - done)
+        hit = None
+        for r in stream_generate(self.model, self.tok, mx.array(self.ids[done:]), max_tokens=limit, sampler=self.sampler, prompt_cache=self.cache):
+            self.ids.append(r.token)
+            if r.token in stops: hit = r.token; break
+        if self.cache[0].offset > len(self.ids) - 1: trim_prompt_cache(self.cache, self.cache[0].offset - len(self.ids) + 1)
+        return hit
 
 
 def split(text):
@@ -83,7 +94,7 @@ def investigate(s, case, seed=0):
     s.start([{"role": "system", "content": SYSTEM.format(budget=case["budget"])}, {"role": "user", "content": case["task"]}], TOOLS)
     log, turns = [], []
     for _ in range(case["budget"] + 3):
-        text, span = s.speak(); thought, said = split(text); turns.append({"thought": thought, "said": said, "span": span})
+        text, span = s.speak(); thought, said = split(text); turns.append({"thought": thought, "said": said, "span": span, "cut": getattr(s, "cut", False)})
         calls = re.findall(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", said, re.S)
         if not calls: break
         for raw in calls:
