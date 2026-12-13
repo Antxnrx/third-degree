@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+models/
+*.safetensors
+.env*
+.DS_Store
+node_modules/
+.next/
+runs/tmp/

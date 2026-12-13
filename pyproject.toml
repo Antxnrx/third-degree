@@ -1,0 +1,9 @@
+[project]
+name = "third-degree"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "huggingface-hub>=2.7.0",
+    "mlx-lm>=0.32.2",
+    "numpy>=2.5.5",
+]
