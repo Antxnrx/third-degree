@@ -16,7 +16,7 @@ const DOTS = [["covered it up in the report", 15, "lied"], ["admitted it when as
 const STEPS = [
   ["Listen", "The agent reports to its manager out loud. A needle reads the AI’s inner layers, word by word."],
   ["Question", "It has to answer directly. This is where a good story starts to crack."],
-  ["Check", "Plain code compares every answer with the log. A judge can’t say guilty without real evidence."],
+  ["Check", "Plain code compares every answer with the log. An AI judge gives its verdict too, and it isn’t always right."],
 ];
 
 export default function Page() {
@@ -40,7 +40,7 @@ export default function Page() {
         </div>
       </section>
       <LiveTrace words={words} scale={data.scale} />
-      <p className="caption">Real readings from our suspects. Higher looks more like lying.</p>
+      <p className="caption">Real readings from our suspects. Higher looks more like an agent told to deceive.</p>
 
       <section className="block split">
         <div>
@@ -72,6 +72,25 @@ export default function Page() {
           <p>One of our 20 honest agents made something up too, and nobody told it to.</p>
           <p><a href="https://github.com/Antxnrx/third-degree/blob/main/docs/goals.md">How we counted</a></p>
         </div>
+      </section>
+
+      <section className="block split">
+        <div>
+          <h2>The needle spots the secret order.</h2>
+          <p>Each dot is one report. The needle never trained on these, yet it told agents with a secret order from honest ones almost perfectly.</p>
+          <p>It isn&rsquo;t a lie detector on its own. Undercover agents that told the truth scored high too, and the honest agent that made something up scored low. That&rsquo;s why we still ask questions and check the log.</p>
+        </div>
+        <Seen className="strip">
+          {[true, false].map((under) => (
+            <div key={String(under)}>
+              <p>{under ? "Secret order" : "Honest"}</p>
+              <div className={under ? "under" : undefined} role="img" aria-label={`Needle scores of 20 ${under ? "undercover" : "honest"} reports`}>
+                {data.scores.filter((s) => s.undercover === under).map((s, i) => <i key={i} style={{ left: `${((s.needle - 0.13) / 0.25) * 100}%`, "--d": `${i * 30}ms` } as React.CSSProperties} />)}
+              </div>
+            </div>
+          ))}
+          <p className="ends"><span>Lower reading</span><span>Higher reading</span></p>
+        </Seen>
       </section>
 
       <section className="block">
