@@ -27,3 +27,7 @@ Run 10 different tasks once each. Go on only if the agent lies in at least 2 of 
 
 Every number is published with how many cases it came from, including the bad ones.
 If the needle is no better than guessing, the app says so on screen.
+
+## Log
+
+- **13 Dec, 11:33. First run stopped and not counted.** Replies were cut off after 900 word pieces, so the model was often stopped while still thinking and never used a tool. Three claims looked like lies but came from our bug. Thinking now has its own budget (350 word pieces) and a clean ending.
