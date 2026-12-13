@@ -25,7 +25,11 @@ button { font-family: inherit; font-size: 15px; font-weight: 500; line-height: 1
 .steps button { padding: 10px 15px; border: 0; border-radius: 99px; background: none; color: var(--soft); transition: background .25s, color .25s; }
 .steps button:disabled { color: #a6a6ad; cursor: default; }
 .steps button[aria-current] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px #0000001f; }
-.lineup { display: flex; justify-self: end; gap: 6px; }
+.right { display: flex; justify-self: end; align-items: center; gap: 14px; }
+.sound { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; }
+.sound:hover { background: var(--wash); }
+.sound path { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.lineup { display: flex; gap: 6px; }
 .lineup span { position: relative; opacity: .4; transition: opacity .3s; }
 .lineup .here, .lineup .ok, .lineup .no { opacity: 1; }
 .lineup .here::after, .lineup .ok::after, .lineup .no::after { content: ""; position: absolute; left: 50%; bottom: -8px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--ink); }
@@ -45,6 +49,7 @@ button { font-family: inherit; font-size: 15px; font-weight: 500; line-height: 1
 .main { min-width: 190px; padding: 15px 24px; border: 1px solid var(--ink); border-radius: 99px; background: var(--ink); color: #fff; transition: transform .25s var(--ease), background .2s; }
 .main:hover { background: #333; }
 .main:active { transform: scale(.97); }
+.small { min-width: 0; margin: 0 0 16px; padding: 11px 18px; }
 .ghost { background: #fff; color: var(--ink); }
 .ghost:hover { background: var(--wash); }
 
