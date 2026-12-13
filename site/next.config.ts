@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const dev = process.env.NODE_ENV === "development";
 
-// Everything on this site is recorded data, so the browser never needs to talk to anyone else.
+// The browser only ever talks to this site. Our server is the one that talks to Gnani.
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
@@ -23,7 +23,7 @@ const nextConfig: NextConfig = {
       { key: "Content-Security-Policy", value: csp },
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "no-referrer" },
-      { key: "Permissions-Policy", value: "microphone=(), camera=(), geolocation=()" },
+      { key: "Permissions-Policy", value: "microphone=(self), camera=(), geolocation=()" },
     ] }];
   },
 };
