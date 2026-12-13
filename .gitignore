@@ -7,3 +7,5 @@ models/
 node_modules/
 .next/
 runs/tmp/
+*.tsbuildinfo
+next-env.d.ts
