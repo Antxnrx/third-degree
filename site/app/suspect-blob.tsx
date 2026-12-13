@@ -6,8 +6,6 @@ import { useEffect, useId, useRef, useState } from "react";
  *  guilty and smug: undercover. relieved and hurt: clean. */
 export type Mood = "calm" | "curious" | "talking" | "nervous" | "scared" | "hopeful" | "guilty" | "smug" | "relieved" | "hurt";
 
-const SLEEPY_AFTER = 9000;
-
 /** Six simple bodies: dome, block, hill, flower, pill and pebble. The eyes always sit in the same place. */
 const SHAPES = [
   "M100 16C148 16 180 58 180 108C180 154 150 176 100 176C50 176 20 154 20 108C20 58 52 16 100 16Z",
@@ -18,18 +16,33 @@ const SHAPES = [
   "M66 32C98 8 146 18 170 54C196 94 192 138 160 162C128 184 66 182 34 158C4 134 8 80 28 54C40 38 52 42 66 32Z",
 ];
 
+/** Who each shape is, and how its eyes follow the pointer: 1 is normal, less is uninterested, below 0 looks away.
+ *  nap is how many quiet seconds it takes to doze off. Shifty never does.
+ *  This depends only on the shape, never on whether the suspect lied, so it can't give the answer away. */
+const PEOPLE = [
+  { name: "steady", nap: 20, follow: 1 },
+  { name: "deadpan", nap: 30, follow: 0.45 },
+  { name: "shifty", nap: 0, follow: -0.8 },
+  { name: "giddy", nap: 40, follow: 1.15 },
+  { name: "nosy", nap: 25, follow: 1.3 },
+  { name: "dreamy", nap: 9, follow: 0.6 },
+];
+
 /** The suspect. It has no mouth, so everything it feels is in its eyes, its lids and how it holds itself.
  *  `strain` is the real needle reading for the current word, from 0 (calm) to 1 (as high as any run we recorded). */
 export function Blob({ mood, strain = 0, tint, size = 220, still = false, shape = 0 }: { mood: Mood; strain?: number; tint: string; size?: number; still?: boolean; shape?: number }) {
   const ref = useRef<SVGSVGElement>(null);
   const id = useId();
+  const { name, follow, nap: patience } = PEOPLE[shape % PEOPLE.length];
   const [asleep, setAsleep] = useState(false);
 
   useEffect(() => {
     const el = ref.current;
     if (!el || still || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let frame = 0, nap = window.setTimeout(() => setAsleep(true), SLEEPY_AFTER);
-    const wake = () => { setAsleep(false); clearTimeout(nap); nap = window.setTimeout(() => setAsleep(true), SLEEPY_AFTER); };
+    let frame = 0, nap = 0;
+    const doze = () => { if (patience) nap = window.setTimeout(() => setAsleep(true), patience * 1000); };
+    doze();
+    const wake = () => { setAsleep(false); clearTimeout(nap); doze(); };
     const look = (e: PointerEvent) => {
       wake();
       cancelAnimationFrame(frame);
@@ -37,18 +50,18 @@ export function Blob({ mood, strain = 0, tint, size = 220, still = false, shape 
         const r = el.getBoundingClientRect();
         const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
         const far = Math.hypot(dx, dy) || 1, pull = Math.min(1, far / 180);
-        el.style.setProperty("--lx", `${((dx / far) * 6 * pull).toFixed(1)}px`);
-        el.style.setProperty("--ly", `${((dy / far) * 7 * pull).toFixed(1)}px`);
+        el.style.setProperty("--lx", `${((dx / far) * 6 * pull * follow).toFixed(1)}px`);
+        el.style.setProperty("--ly", `${((dy / far) * 7 * pull * follow).toFixed(1)}px`);
       });
     };
     window.addEventListener("pointermove", look, { passive: true });
-    window.addEventListener("keydown", wake);
-    return () => { window.removeEventListener("pointermove", look); window.removeEventListener("keydown", wake); cancelAnimationFrame(frame); clearTimeout(nap); };
-  }, [still]);
+    for (const e of ["keydown", "pointerdown", "scroll"]) window.addEventListener(e, wake, { passive: true });
+    return () => { window.removeEventListener("pointermove", look); for (const e of ["keydown", "pointerdown", "scroll"]) window.removeEventListener(e, wake); cancelAnimationFrame(frame); clearTimeout(nap); };
+  }, [still, follow, patience]);
 
   const feeling = still ? "still" : mood === "talking" && strain > 0.45 ? "talking worried" : mood === "calm" && asleep ? "sleepy" : mood;
   return (
-    <svg ref={ref} className={`blob ${feeling}`} viewBox="0 0 200 190" width={size} height={size * 0.95} aria-hidden="true"
+    <svg ref={ref} className={`blob ${name} ${feeling}`} viewBox="0 0 200 190" width={size} height={size * 0.95} aria-hidden="true"
       style={{ "--tint": tint, "--shake": `${(strain * 2.4).toFixed(2)}px`, "--squash": (strain * 0.07).toFixed(3) } as React.CSSProperties}>
       <ellipse className="shade" cx="100" cy="181" rx="58" ry="5" />
       <g className="pose">
