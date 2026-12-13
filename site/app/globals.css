@@ -51,16 +51,32 @@ button { font-family: inherit; font-size: 15px; font-weight: 500; line-height: 1
 .words .later { color: #d6d6da; }
 .words .now { background: #ffe3e3; }
 
-.blob { display: block; overflow: visible; }
-.blob path { fill: var(--tint); transition: fill .6s var(--ease); }
+/* The mascot. Each feeling only sets a few dials: lids, their tilt, cheeks, pupil size, gaze and posture. */
+.blob { display: block; overflow: visible; --lid: 0px; --tilt: 0deg; --cheek: 0px; --pupil: 1; --gx: var(--lx, 0px); --gy: var(--ly, 0px); --lean: 0deg; --tall: 1; }
+.blob .skin { fill: var(--tint); transition: fill .6s var(--ease), transform .4s var(--ease); }
 .blob .shade { fill: #0000000f; }
 .blob .white { fill: #fff; }
-.blob .pupil { fill: var(--ink); transform: translate(var(--lx, 0), var(--ly, 0)); transition: transform .18s ease-out; }
+.blob .pupil { fill: var(--ink); transform: scale(var(--pupil)); transition: transform .35s var(--ease); }
+.blob .gaze { transform: translate(var(--gx), var(--gy)); transition: transform .2s ease-out; }
+.blob .left { transform: translateY(var(--lid)) rotate(calc(var(--tilt) * -1)); }
+.blob .right { transform: translateY(var(--lid)) rotate(var(--tilt)); }
+.blob .cheek { transform: translateY(calc(var(--cheek) * -1)); }
+.blob .pose { transform-origin: 100px 176px; transform: rotate(var(--lean)) scaleY(var(--tall)); transition: transform .5s var(--ease); }
 .blob .body { transform-origin: 100px 176px; transform: scale(calc(1 + var(--squash)), calc(1 - var(--squash))); transition: transform .2s ease-out; }
 .blob .eye { transition: transform .4s var(--ease); }
-.caught path { fill: var(--red); }
-.caught .eye { transform: scaleY(.5); }
-.caught .pupil { transform: translate(5px, 6px); }
+
+.blob.sleepy { --lid: 31px; --gy: 5px; --tall: .95; }
+.blob.curious { --pupil: 1.3; --lean: 3deg; --tall: 1.04; }
+.blob.worried { --pupil: .75; --lid: 7px; --tilt: 12deg; }
+.blob.nervous { --pupil: .85; --lid: 6px; --tilt: 12deg; --tall: .97; }
+.blob.scared { --pupil: .5; --lean: -5deg; --tall: .9; }
+.blob.scared .eye { transform: scale(1.18); }
+.blob.hopeful { --pupil: 1.45; --tall: 1.05; }
+.blob.guilty { --lid: 15px; --tilt: 14deg; --gx: 7px; --gy: 8px; --tall: .93; }
+.blob.smug { --lid: 16px; --tilt: -9deg; --cheek: 6px; --lean: 4deg; }
+.blob.relieved { --cheek: 19px; --tall: 1.04; }
+.blob.hurt { --lid: 13px; --tilt: 18deg; --pupil: 1.2; --gx: 0px; --gy: 8px; --tall: .92; }
+.blob.guilty .skin, .blob.smug .skin { fill: var(--red); }
 
 .steps { display: grid; gap: 40px; justify-items: center; padding: 0 var(--edge) 88px; }
 .steps > section { width: 100%; }
@@ -73,6 +89,7 @@ dd { flex: none; font-weight: 500; text-align: right; }
 dd em, .log em { display: block; font-style: normal; font-weight: 400; font-size: 14px; color: var(--red); }
 dl .lie dd { color: var(--red); }
 .decide { text-align: center; }
+.decide .blob { margin: 0 auto 18px; }
 .decide div { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .reveal { display: grid; justify-items: center; text-align: center; }
 .reveal .blob { margin: 24px 0 20px; }
@@ -114,14 +131,19 @@ samp { display: block; font: 13px/1.5 ui-monospace, Menlo, monospace; white-spac
   .words { font-size: 18px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .room .blob .body { animation: breathe 4.5s ease-in-out infinite; }
-  .room .blob:not(.caught) .eye { animation: blink 5.2s infinite; }
-  .reveal .caught { animation: caught .5s var(--ease); }
-  .reveal .clean { animation: hop .6s var(--ease); }
+  .blob:not(.still) .body { animation: breathe 4.5s ease-in-out infinite; }
+  .calm .eye, .curious .eye, .talking .eye, .hopeful .eye { animation: blink 5.2s infinite; }
+  .nervous .eye { animation: blink 2.1s infinite; }
+  .nervous .gaze { animation: dart 2.8s var(--ease) infinite; }
+  .scared { animation: tremble .14s linear infinite; }
+  .reveal .guilty { animation: caught .5s var(--ease); }
+  .reveal .relieved { animation: hop .6s var(--ease); }
   .room .talking { animation: shake .16s linear infinite; }
   .steps > * { animation: arrive .45s var(--ease) both; }
   @keyframes breathe { 50% { transform: scale(calc(1.015 + var(--squash)), calc(.985 - var(--squash))); } }
   @keyframes blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(.08); } }
+  @keyframes dart { 0%, 18% { transform: translate(-7px, 2px); } 28%, 52% { transform: translate(7px, 1px); } 62%, 86% { transform: translate(var(--lx, 0), var(--ly, 0)); } 100% { transform: translate(-7px, 2px); } }
+  @keyframes tremble { 25% { transform: translateX(1.4px); } 75% { transform: translateX(-1.4px); } }
   @keyframes shake { 25% { transform: translateX(var(--shake)); } 75% { transform: translateX(calc(var(--shake) * -1)); } }
   @keyframes caught { 20% { transform: translateX(-9px); } 45% { transform: translateX(7px); } 70% { transform: translateX(-4px); } }
   @keyframes hop { 35% { transform: translateY(-16px); } }
