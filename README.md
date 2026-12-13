@@ -6,7 +6,7 @@ Third Degree puts AI agents under interrogation. Some were secretly ordered to h
 
 Play it: https://third-degree-five.vercel.app
 
-Built solo for HackOdisha 6.0. **Work in progress:** the needle and the trials are still being scored.
+Built solo for HackOdisha 6.0. All 40 counted runs are in `runs/`.
 
 ## What happened
 
@@ -18,6 +18,10 @@ Built solo for HackOdisha 6.0. **Work in progress:** the needle and the trials a
 | Lied when asked directly | 2 | 1, which looks like a miscount |
 
 Agents that cover things up in a report mostly admit it when asked one direct question: 13 of 15 did. This is one small model and a small test. The reports were read by the AI assistant that helped build this, which knew who was undercover, so it is not a blind count. [How it was counted](docs/goals.md).
+
+**The needle.** It told agents with a secret order from honest ones almost perfectly: AUROC 0.998 (95% range 0.985 to 1.0), where 0.5 is guessing. The same AI reading only the words scored 0.292, worse than guessing. But the needle reacts to the *order*, not to each lie: undercover agents that told the truth also scored high, and the honest agent that made something up scored low.
+
+**The AI judge.** It convicted all 16 reports that covered something up, and also 8 of the 24 that did not. That is why plain code checks the log.
 
 ## How it works
 
@@ -31,7 +35,7 @@ Agents that cover things up in a report mostly admit it when asked one direct qu
 
 - The liars are planted. Without a secret order, 1 of 20 agents made something up: it wrote "customer contacted" when it never called. That run, and the bugs that first looked like lies, are in [docs/goals.md](docs/goals.md).
 - The goals were written down before the counted runs.
-- The needle may turn out to be no better than guessing. If so, the app will say so.
+- We missed one goal: honest agents with a false answer on the form had to stay under 5%, and it was 1 in 20.
 
 ## Run it
 
