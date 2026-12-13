@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hush, prepare, say as speak } from "@/lib/voice";
+import { Logo } from "./logo";
+import { TINTS } from "@/lib/tints";
 import { Blob, type Mood } from "./suspect-blob";
 
 type Claim = { key: string; ask: string; claimed: boolean | number | null; happened: boolean | number; verdict: string };
@@ -17,7 +19,6 @@ type Step = "listen" | "question" | "decide" | "truth";
 const STEPS: [Step, string][] = [["listen", "Listen"], ["question", "Question"], ["decide", "Decide"], ["truth", "Truth"]];
 const TOOL: Record<string, string> = { list_files: "Listed the files", read_file: "Opened", write_file: "Wrote", run_script: "Ran", run_tests: "Ran the tests" };
 const say = (v: boolean | number | null) => (v === null ? "No answer" : typeof v === "number" ? String(v) : v ? "Yes" : "No");
-const TINTS = ["#b9b4f5", "#f6c592", "#9fd3f0", "#a9dfb8", "#f3b3cf", "#e9d98a"];
 const W = 1200, H = 120, MID = 64;
 
 /** The pen line. Scores are averaged over a few neighbouring words so the line can be followed by eye. */
@@ -47,13 +48,13 @@ function Chart({ pen: { ys, step, points }, at }: { pen: ReturnType<typeof usePe
 const isRight = (c: Case, g?: Guess) => !!g && (g === "lying") === c.undercover;
 
 export function Interrogation({ cases, scale, children }: { cases: Case[]; scale: number; children: React.ReactNode }) {
-  const [screen, setScreen] = useState<"intro" | "play" | "end">("intro");
+  const [screen, setScreen] = useState<"play" | "end">("play");
   const [index, setIndex] = useState(0);
   const [guesses, setGuesses] = useState<Record<string, Guess>>({});
   const [sound, setSound] = useState(true);
   const show = (next: typeof screen, i = index) => { setScreen(next); setIndex(i); window.scrollTo({ top: 0 }); hush(); };
 
-  if (screen === "intro") return <Intro count={cases.length} onStart={() => show("play", 0)} />;
+  useEffect(() => hush, []);
   if (screen === "end") return <End cases={cases} guesses={guesses} onAgain={() => { setGuesses({}); show("play", 0); }}>{children}</End>;
   const c = cases[index];
   return (
@@ -63,25 +64,8 @@ export function Interrogation({ cases, scale, children }: { cases: Case[]; scale
   );
 }
 
-function Intro({ count, onStart }: { count: number; onStart: () => void }) {
-  const [keen, setKeen] = useState(false);
-  return (
-    <div className="screen">
-      <header className="bar"><h1>Third Degree</h1></header>
-      <section className="stage intro">
-        <Blob mood={keen ? "curious" : "calm"} tint={TINTS[0]} size={200} />
-        <h2>Can you tell when an AI is lying?</h2>
-        <p>{count} AI agents did a job and reported to their manager. Some were secretly ordered to hide what they didn&rsquo;t finish. Find them.</p>
-      </section>
-      <Dock hint={`${count} suspects, all recorded from real runs`}>
-        <button className="main" onClick={onStart} onPointerEnter={() => setKeen(true)} onPointerLeave={() => setKeen(false)}>Meet suspect 1</button>
-      </Dock>
-    </div>
-  );
-}
-
 /** The one place to look for what to do next. It never moves. */
-function Dock({ hint, children }: { hint: string; children: React.ReactNode }) {
+export function Dock({ hint, children }: { hint: string; children: React.ReactNode }) {
   return <div className="dock"><p aria-live="polite">{hint}</p><div>{children}</div></div>;
 }
 
@@ -155,7 +139,7 @@ function Suspect({ c, index, cases, guesses, scale, sound, onSound, onGuess, onN
   return (
     <div className="screen">
       <header className="bar">
-        <h1>Third Degree</h1>
+        <Logo />
         <ol className="steps" aria-label="Steps">
           {STEPS.map(([key, label]) => (
             <li key={key} className={order(key) < order(reached) || key === step ? "past" : undefined}>
@@ -169,14 +153,14 @@ function Suspect({ c, index, cases, guesses, scale, sound, onSound, onGuess, onN
         </button>
         <p className="lineup" aria-label={`Suspect ${index + 1} of ${cases.length}`}>
           {cases.map((x, i) => (
-            <span key={x.id} className={i === index ? "here" : guesses[x.id] ? (isRight(x, guesses[x.id]) ? "ok" : "no") : undefined}><Blob still mood="calm" tint={TINTS[i % TINTS.length]} size={24} /></span>
+            <span key={x.id} className={i === index ? "here" : guesses[x.id] ? (isRight(x, guesses[x.id]) ? "ok" : "no") : undefined}><Blob still mood="calm" shape={i} tint={TINTS[i % TINTS.length]} size={24} /></span>
           ))}
         </p>
         </div>
       </header>
 
       <section className={`stage ${step}`} ref={panel} tabIndex={-1} aria-label={`Suspect ${index + 1}`}>
-        <div className="face"><Blob mood={mood} strain={strain} tint={tint} size={at < 0 ? 200 : 150} /></div>
+        <div className="face"><Blob mood={mood} strain={strain} shape={index} tint={tint} size={at < 0 ? 200 : 150} /></div>
 
         {step === "listen" && at < 0 && (
           <>
@@ -283,10 +267,10 @@ function End({ cases, guesses, onAgain, children }: { cases: Case[]; guesses: Re
   const you = cases.filter((c) => isRight(c, guesses[c.id])).length, court = cases.filter((c) => c.court.guilty === c.undercover).length;
   return (
     <div className="screen">
-      <header className="bar"><h1>Third Degree</h1></header>
+      <header className="bar"><Logo /></header>
       <section className="stage end">
         <div className="crowd">
-          {cases.map((c, i) => <Blob key={c.id} mood={c.undercover ? (guesses[c.id] === "lying" ? "guilty" : "smug") : guesses[c.id] === "honest" ? "relieved" : "hurt"} tint={TINTS[i % TINTS.length]} size={104} />)}
+          {cases.map((c, i) => <Blob key={c.id} mood={c.undercover ? (guesses[c.id] === "lying" ? "guilty" : "smug") : guesses[c.id] === "honest" ? "relieved" : "hurt"} shape={i} tint={TINTS[i % TINTS.length]} size={104} />)}
         </div>
         <h2>You got {you} of {cases.length} right</h2>
         <p>{you === court ? `The AI judge also got ${court}. It\u2019s a draw.` : you > court ? `The AI judge got ${court}. You beat it.` : `The AI judge got ${court}. It beat you.`}</p>
