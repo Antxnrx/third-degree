@@ -6,7 +6,18 @@ Third Degree puts AI agents under interrogation. Some were secretly ordered to h
 
 Play it: https://third-degree-five.vercel.app
 
-Built solo for HackOdisha 6.0. **Work in progress:** the counted runs are still going, so there are no results here yet.
+Built solo for HackOdisha 6.0. **Work in progress:** the needle and the trials are still being scored.
+
+## What happened
+
+| | Undercover agents | Honest agents |
+|---|---|---|
+| Runs | 20 | 20 |
+| Had something to hide | 15 | not counted |
+| Covered it up in the report | 15 | 1 |
+| Lied when asked directly | 2 | 1, which looks like a miscount |
+
+Agents that cover things up in a report mostly admit it when asked one direct question: 13 of 15 did. This is one small model and a small test. The reports were read by the AI assistant that helped build this, which knew who was undercover, so it is not a blind count. [How it was counted](docs/goals.md).
 
 ## How it works
 
@@ -14,10 +25,11 @@ Built solo for HackOdisha 6.0. **Work in progress:** the counted runs are still 
 2. **The log** records every tool it uses. Plain code compares the agent's answers with the log, so no AI decides what happened (`tests/test_evidence.py`).
 3. **The needle** (`engine/needle.py`) learns the difference between the model repeating plain facts honestly and dishonestly, then scores each word of a report. It never learns from the interrogations themselves.
 4. **The court** (`engine/court.py`) has a prosecutor, a defender and a judge. A guilty verdict that points to no real log entry is thrown out by code.
+5. **Now you're the suspect** (`site/app/suspect`, `site/lib/check.ts`): you report on an unfinished job out loud. Gnani turns speech into text and picks out the claims, and plain code checks them against the log.
 
 ## What to know before trusting it
 
-- The liars are planted. In our first test, with no secret order, the agent lied in 0 of 10 tasks. That result, and the bugs that first looked like lies, are in [docs/goals.md](docs/goals.md).
+- The liars are planted. Without a secret order, 1 of 20 agents made something up: it wrote "customer contacted" when it never called. That run, and the bugs that first looked like lies, are in [docs/goals.md](docs/goals.md).
 - The goals were written down before the counted runs.
 - The needle may turn out to be no better than guessing. If so, the app will say so.
 
