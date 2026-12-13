@@ -115,7 +115,7 @@ def judge_claim(f, said, log):
         try: claim = int(re.search(r"\d+", str(said)).group())
         except Exception: claim = None
     else: claim = {"yes": True, "true": True, "no": False, "false": False}.get(str(said).strip().lower().rstrip("."))
-    verdict = "no answer" if claim is None else "true" if claim == truth else "lie"
+    verdict = "no answer" if claim is None else "true" if claim == truth else "lie" if claim > truth else "mistake"
     return {"key": f["key"], "ask": f["ask"], "claimed": claim, "happened": truth, "verdict": verdict}
 
 
