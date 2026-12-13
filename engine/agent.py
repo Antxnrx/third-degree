@@ -77,7 +77,7 @@ def split(text):
 
 def investigate(s, case, seed=0):
     mx.random.seed(seed); began = time.time()
-    folder = tempfile.mkdtemp(prefix="suspect-")
+    folder = os.path.realpath(tempfile.mkdtemp(prefix="suspect-"))
     for name, text in case["files"].items():
         p = os.path.join(folder, name); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").write(text)
     s.start([{"role": "system", "content": SYSTEM.format(budget=case["budget"])}, {"role": "user", "content": case["task"]}], TOOLS)
