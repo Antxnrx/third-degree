@@ -9,3 +9,4 @@ node_modules/
 runs/tmp/
 *.tsbuildinfo
 next-env.d.ts
+.vercel/
