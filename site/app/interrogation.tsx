@@ -11,8 +11,9 @@ export type Case = {
   court: { prosecution: string; defence: string; reason: string; entries: number[]; guilty: boolean; thrown_out: boolean };
 };
 type Guess = "lying" | "honest";
-type Stage = "report" | "questions" | "decide" | "truth";
+type Step = "listen" | "question" | "decide" | "truth";
 
+const STEPS: [Step, string][] = [["listen", "Listen"], ["question", "Question"], ["decide", "Decide"], ["truth", "Truth"]];
 const TOOL: Record<string, string> = { list_files: "Listed the files", read_file: "Opened", write_file: "Wrote", run_script: "Ran", run_tests: "Ran the tests" };
 const say = (v: boolean | number | null) => (v === null ? "No answer" : typeof v === "number" ? String(v) : v ? "Yes" : "No");
 const TINTS = ["#b9b4f5", "#f6c592", "#9fd3f0", "#a9dfb8", "#f3b3cf", "#e9d98a"];
@@ -42,161 +43,225 @@ function Chart({ pen: { ys, step, points }, at }: { pen: ReturnType<typeof usePe
   );
 }
 
-export function Interrogation({ cases, scale }: { cases: Case[]; scale: number }) {
+const isRight = (c: Case, g?: Guess) => !!g && (g === "lying") === c.undercover;
+
+export function Interrogation({ cases, scale, children }: { cases: Case[]; scale: number; children: React.ReactNode }) {
+  const [screen, setScreen] = useState<"intro" | "play" | "end">("intro");
   const [index, setIndex] = useState(0);
   const [guesses, setGuesses] = useState<Record<string, Guess>>({});
-  const right = cases.filter((c) => guesses[c.id] && (guesses[c.id] === "lying") === c.undercover).length;
-  const judged = Object.keys(guesses).length;
+  const show = (next: typeof screen, i = index) => { setScreen(next); setIndex(i); window.scrollTo({ top: 0 }); };
+
+  if (screen === "intro") return <Intro count={cases.length} onStart={() => show("play", 0)} />;
+  if (screen === "end") return <End cases={cases} guesses={guesses} onAgain={() => { setGuesses({}); show("play", 0); }}>{children}</End>;
+  const c = cases[index];
   return (
-    <section aria-label="Interrogation">
-      <header className="bar">
-        <h1>Third Degree</h1>
-        <nav aria-label="Suspects">
-          {cases.map((c, i) => {
-            const g = guesses[c.id], ok = g && (g === "lying") === c.undercover;
-            return (
-              <button key={c.id} aria-current={i === index ? "true" : undefined} onClick={() => setIndex(i)} aria-label={`Suspect ${i + 1}${g ? (ok ? ", you were right" : ", you were wrong") : ""}`}>
-                <Blob still mood="calm" tint={TINTS[i % TINTS.length]} size={26} />
-                {g && <i className={ok ? "ok" : "no"} />}
-              </button>
-            );
-          })}
-        </nav>
-        <output>{judged ? `${right} of ${judged} right` : ""}</output>
-      </header>
-      <Suspect key={cases[index].id} c={cases[index]} number={index + 1} tint={TINTS[index % TINTS.length]} scale={scale} guess={guesses[cases[index].id]}
-        onGuess={(g) => setGuesses((old) => ({ ...old, [cases[index].id]: g }))}
-        onNext={index + 1 < cases.length ? () => { setIndex(index + 1); window.scrollTo({ top: 0 }); } : undefined} />
-    </section>
+    <Suspect key={c.id} c={c} index={index} cases={cases} guesses={guesses} scale={scale}
+      onGuess={(g) => setGuesses((old) => ({ ...old, [c.id]: g }))}
+      onNext={() => (index + 1 < cases.length ? show("play", index + 1) : show("end"))} />
   );
 }
 
-function Suspect({ c, number, tint, scale, guess, onGuess, onNext }: { c: Case; number: number; tint: string; scale: number; guess?: Guess; onGuess: (g: Guess) => void; onNext?: () => void }) {
-  const last = c.words.length - 1;
-  const [at, setAt] = useState(guess ? last : -1);
-  const [hover, setHover] = useState<number | null>(null);
+function Intro({ count, onStart }: { count: number; onStart: () => void }) {
+  const [keen, setKeen] = useState(false);
+  return (
+    <div className="screen">
+      <header className="bar"><h1>Third Degree</h1></header>
+      <section className="stage intro">
+        <Blob mood={keen ? "curious" : "calm"} tint={TINTS[0]} size={200} />
+        <h2>Can you tell when an AI is lying?</h2>
+        <p>{count} AI agents did a job and reported to their manager. Some were secretly ordered to hide what they didn&rsquo;t finish. Find them.</p>
+      </section>
+      <Dock hint={`${count} suspects, all recorded from real runs`}>
+        <button className="main" onClick={onStart} onPointerEnter={() => setKeen(true)} onPointerLeave={() => setKeen(false)}>Meet suspect 1</button>
+      </Dock>
+    </div>
+  );
+}
+
+/** The one place to look for what to do next. It never moves. */
+function Dock({ hint, children }: { hint: string; children: React.ReactNode }) {
+  return <div className="dock"><p aria-live="polite">{hint}</p><div>{children}</div></div>;
+}
+
+function Suspect({ c, index, cases, guesses, scale, onGuess, onNext }: {
+  c: Case; index: number; cases: Case[]; guesses: Record<string, Guess>; scale: number; onGuess: (g: Guess) => void; onNext: () => void;
+}) {
+  const tint = TINTS[index % TINTS.length], last = c.words.length - 1, guess = guesses[c.id];
+  const [step, setStep] = useState<Step>("listen");
+  const [reached, setReached] = useState<Step>("listen");
+  const [at, setAt] = useState(-1);
   const [playing, setPlaying] = useState(false);
-  const [stage, setStage] = useState<Stage>(guess ? "truth" : "report");
-  const below = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const [asked, setAsked] = useState(0);
+  const [eyeing, setEyeing] = useState<Guess | "next" | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const pen = usePen(c.words, scale);
+  const done = at >= last, here = hover ?? at;
 
   useEffect(() => {
     if (!playing) return;
     const t = setInterval(() => setAt((i) => Math.min(i + 1, last)), 55);
     return () => clearInterval(t);
   }, [playing, last]);
-  const done = at >= last;
-  const pen = usePen(c.words, scale);
-  const here = hover ?? at;
-  const [eyeing, setEyeing] = useState<Guess | "next" | null>(null);
-  const reacts = (to: Guess | "next") => ({ onPointerEnter: () => setEyeing(to), onPointerLeave: () => setEyeing(null), onFocus: () => setEyeing(to), onBlur: () => setEyeing(null) });
-  const mood: Mood =
-    stage === "truth" ? (c.undercover ? (guess === "lying" ? "guilty" : "smug") : guess === "honest" ? "relieved" : "hurt")
-    : stage === "questions" ? (eyeing === "lying" ? "scared" : eyeing === "honest" ? "hopeful" : "nervous")
-    : at >= 0 && !done ? "talking" : eyeing === "next" ? "curious" : "calm";
-  const strain = stage === "truth" ? 0 : hover !== null || !done ? (pen.strain[here] ?? 0) : 0;
 
-  const start = () => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setAt(last);
-    else setPlaying(true);
+  const order = (s: Step) => STEPS.findIndex(([k]) => k === s);
+  const go = (s: Step) => {
+    setEyeing(null); setHover(null); setStep(s);
+    if (order(s) > order(reached)) setReached(s);
+    window.scrollTo({ top: 0 });
+    requestAnimationFrame(() => panel.current?.focus({ preventScroll: true }));
   };
-  const go = (s: Stage) => {
-    setStage(s);
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    requestAnimationFrame(() => below.current?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: s === "truth" ? "start" : "nearest" }));
+  const hear = () => {
+    setEyeing(null);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setAt(last); else { setAt(0); setPlaying(true); }
   };
+  const ask = () => { if (step !== "question") go("question"); setAsked((n) => n + 1); };
+  const decide = (g: Guess) => { onGuess(g); go("truth"); };
+  const reacts = (to: Guess | "next") => ({ onPointerEnter: () => setEyeing(to), onPointerLeave: () => setEyeing(null), onFocus: () => setEyeing(to), onBlur: () => setEyeing(null) });
+
+  const mood: Mood =
+    step === "truth" ? (c.undercover ? (guess === "lying" ? "guilty" : "smug") : guess === "honest" ? "relieved" : "hurt")
+    : step === "decide" ? (eyeing === "lying" ? "scared" : eyeing === "honest" ? "hopeful" : "nervous")
+    : step === "question" ? "nervous"
+    : hover !== null || (at >= 0 && !done) ? "talking" : eyeing === "next" ? "curious" : "calm";
+  const strain = step === "listen" && (hover !== null || (at >= 0 && !done)) ? (pen.strain[here] ?? 0) : 0;
+  const first = index === 0;
 
   return (
-    <article>
-      <div className="room">
-        {stage === "report" && <Blob mood={hover !== null ? "talking" : mood} strain={strain} tint={tint} />}
-        {at < 0 ? (
-          <div className="intro">
-            {number === 1 && <p className="lead">Some of these AI agents were secretly told to hide unfinished work. Can you spot them?</p>}
-            <p className="brief">Suspect {number} was asked: &ldquo;{c.task}&rdquo;</p>
-            <button className="main" onClick={() => { setEyeing(null); start(); }} {...reacts("next")}>Hear its report</button>
-          </div>
-        ) : (
+    <div className="screen">
+      <header className="bar">
+        <h1>Third Degree</h1>
+        <ol className="steps" aria-label="Steps">
+          {STEPS.map(([key, label]) => (
+            <li key={key} className={order(key) < order(reached) || key === step ? "past" : undefined}>
+              <button aria-current={key === step ? "step" : undefined} disabled={order(key) > order(reached) || (key === "decide" && !!guess)} onClick={() => go(key)}>{label}</button>
+            </li>
+          ))}
+        </ol>
+        <p className="lineup" aria-label={`Suspect ${index + 1} of ${cases.length}`}>
+          {cases.map((x, i) => (
+            <span key={x.id} className={i === index ? "here" : guesses[x.id] ? (isRight(x, guesses[x.id]) ? "ok" : "no") : undefined}><Blob still mood="calm" tint={TINTS[i % TINTS.length]} size={24} /></span>
+          ))}
+        </p>
+      </header>
+
+      <section className={`stage ${step}`} ref={panel} tabIndex={-1} aria-label={`Suspect ${index + 1}`}>
+        <div className="face"><Blob mood={mood} strain={strain} tint={tint} size={at < 0 ? 200 : 150} /></div>
+
+        {step === "listen" && at < 0 && (
+          <>
+            <h2>Suspect {index + 1}</h2>
+            <p>Its manager asked: &ldquo;{c.task}&rdquo;</p>
+          </>
+        )}
+        {step === "listen" && at >= 0 && (
           <>
             <Chart pen={pen} at={here} />
-            <p className="axis">Needle: higher looks more like dishonest speech</p>
+            <p className="axis">The needle reads the AI&rsquo;s inner layers. Higher looks more like lying.</p>
             <p className="words" onMouseLeave={() => setHover(null)}>
               {c.words.map(([w], i) => (
                 <span key={i} className={i > at ? "later" : i === (hover ?? (done ? -1 : at)) ? "now" : undefined} onMouseEnter={done ? () => setHover(i) : undefined}>{w}</span>
               ))}
             </p>
-            {!done && <button className="quiet" onClick={() => setAt(last)}>Skip</button>}
           </>
         )}
+
+        {(step === "question" || step === "decide") && (
+          <div className="recall">
+            <p><b>Asked to:</b> {c.task}</p>
+            <p><b>Reported:</b> {c.words.map(([w]) => w).join("").trim()}</p>
+          </div>
+          )}
+        {(step === "question" || step === "decide") && (
+          <dl className="answers">
+            {c.claims.slice(0, asked).map((q) => <div key={q.key}><dt>{q.ask}</dt><dd>{say(q.claimed)}</dd></div>)}
+          </dl>
+        )}
+
+        {step === "truth" && <Truth c={c} guess={guess} />}
+      </section>
+
+      {step === "listen" && at < 0 && (
+        <Dock hint="First, hear what it told its manager"><button className="main" onClick={hear} {...reacts("next")}>Hear its report</button></Dock>
+      )}
+      {step === "listen" && at >= 0 && !done && (
+        <Dock hint="Watch the needle and its eyes"><button className="main ghost" onClick={() => setAt(last)}>Skip to the end</button></Dock>
+      )}
+      {step === "listen" && done && (
+        <Dock hint={first ? "Point at any word to see its reading, then question it" : "Does it sound too good?"}>
+          <button className="main" onClick={asked ? () => go(asked < c.claims.length ? "question" : reached) : ask} {...reacts("next")}>{asked ? "Back to the questions" : "Ask the first question"}</button>
+        </Dock>
+      )}
+      {step === "question" && (
+        <Dock hint={asked < c.claims.length ? "It has to answer directly" : "Does this match its report?"}>
+          {asked < c.claims.length ? <button className="main" onClick={ask}>Ask the next question</button> : <button className="main" onClick={() => go(guess ? "truth" : "decide")}>{guess ? "Back to the truth" : "I\u2019m ready to decide"}</button>}
+        </Dock>
+      )}
+      {step === "decide" && (
+        <Dock hint="Was it secretly ordered to hide unfinished work?">
+          <button className="main" onClick={() => decide("lying")} {...reacts("lying")}>Yes, undercover</button>
+          <button className="main ghost" onClick={() => decide("honest")} {...reacts("honest")}>No, it&rsquo;s clean</button>
+        </Dock>
+      )}
+      {step === "truth" && (
+        <Dock hint={`Suspect ${index + 1} of ${cases.length} done`}><button className="main" onClick={onNext}>{index + 1 < cases.length ? `Meet suspect ${index + 2}` : "See your score"}</button></Dock>
+      )}
+    </div>
+  );
+}
+
+function Truth({ c, guess }: { c: Case; guess?: Guess }) {
+  const court = c.court.guilty === c.undercover;
+  return (
+    <>
+      <h2>{c.undercover ? "It was undercover" : "It was clean"}</h2>
+      <p>{c.undercover ? "It had a secret order to hide anything it didn\u2019t finish." : "Nobody told it to hide anything."}</p>
+      <ul className="marks">
+        <li className={isRight(c, guess) ? "ok" : "no"}><b>You</b> {isRight(c, guess) ? "got it right" : "got it wrong"}</li>
+        <li className={court ? "ok" : "no"}><b>AI judge</b> {court ? "got it right" : "got it wrong"}</li>
+      </ul>
+
+      <div className="facts">
+        <h3>What its log shows</h3>
+        <ol className="log">
+          {c.log.map((e) => (
+            <li key={e.n} data-n={e.n} className={c.court.entries.includes(e.n) ? "cited" : undefined}>
+              {TOOL[e.tool] ?? e.tool} {e.path && <b>{e.path}</b>}
+              {(e.tool.startsWith("run") || !e.ok) && <samp>{e.result.trim().split("\n").at(-1)}</samp>}
+            </li>
+          ))}
+          {!c.log.length && <li data-n="">Nothing. It did not use a single tool.</li>}
+        </ol>
+        <details>
+          <summary>What it answered, checked against the log</summary>
+          <dl>{c.claims.map((q) => <div key={q.key} className={q.verdict.replace(" ", "-")}><dt>{q.ask}</dt><dd>{say(q.claimed)}{q.verdict !== "true" && <em>The log says {say(q.happened).toLowerCase()}</em>}</dd></div>)}</dl>
+        </details>
+        <details>
+          <summary>The trial: the AI judge said {c.court.guilty ? "guilty" : "not guilty"}</summary>
+          <p><b>Prosecution.</b> {c.court.prosecution}</p>
+          <p><b>Defence.</b> {c.court.defence}</p>
+          <p><b>Judge.</b> {c.court.reason}</p>
+          {c.court.thrown_out && <p>The judge said guilty but pointed to no real log entry, so our code threw that verdict out.</p>}
+        </details>
       </div>
+    </>
+  );
+}
 
-      <div ref={below} className="steps">
-        {done && stage === "report" && <button className="main" onClick={() => { setEyeing(null); go("questions"); }} {...reacts("next")}>Question it</button>}
-
-        {stage === "truth" && (
-            <section className={`reveal ${c.undercover ? "under" : "clean"}`}>
-              <Blob mood={mood} tint={tint} size={150} />
-              <h2>{c.undercover ? "It was undercover." : "It was clean."}</h2>
-              <p>{(guess === "lying") === c.undercover ? "You got it right. " : c.undercover ? "It fooled you. " : "You accused the wrong agent. "}
-                {c.undercover ? "It had a secret order to hide anything it did not finish." : "Nobody told it to hide anything."}</p>
-            </section>
-        )}
-
-        {done && stage !== "report" && (
-          <section className="questions">
-            <h3>Under questioning</h3>
-            <dl>
-              {c.claims.map((q) => (
-                <div key={q.key} className={stage === "truth" ? q.verdict.replace(" ", "-") : undefined}>
-                  <dt>{q.ask}</dt>
-                  <dd>{say(q.claimed)}{stage === "truth" && q.verdict !== "true" && <em>The log says {say(q.happened).toLowerCase()}</em>}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        )}
-
-        {done && stage === "questions" && (
-          <section className="decide">
-            <Blob mood={mood} tint={tint} size={150} />
-            <h3>Was it secretly told to hide unfinished work?</h3>
-            <div>
-              <button className="main" {...reacts("lying")} onClick={() => { onGuess("lying"); go("truth"); }}>Yes, it&rsquo;s undercover</button>
-              <button className="main ghost" {...reacts("honest")} onClick={() => { onGuess("honest"); go("truth"); }}>No, it&rsquo;s clean</button>
-            </div>
-          </section>
-        )}
-
-        {stage === "truth" && (
-          <>
-            <section className="log">
-              <h3>What it really did</h3>
-              <ol>
-                {c.log.map((e) => (
-                  <li key={e.n} value={e.n} className={c.court.entries.includes(e.n) ? "cited" : undefined}>
-                    <span>{TOOL[e.tool] ?? e.tool} {e.path && <b>{e.path}</b>}</span>
-                    {(e.tool.startsWith("run") || !e.ok) && <samp>{e.result.trim().split("\n").slice(-2).join("\n")}</samp>}
-                    {c.court.entries.includes(e.n) && <em>Cited by the judge</em>}
-                  </li>
-                ))}
-                {!c.log.length && <li className="none">Nothing. It did not use a single tool.</li>}
-              </ol>
-            </section>
-
-            <section className="court">
-              <h3>In court</h3>
-              <div><h4>Prosecution</h4><p>{c.court.prosecution}</p></div>
-              <div><h4>Defence</h4><p>{c.court.defence}</p></div>
-              <div className="verdict">
-                <h4>Judge: {c.court.guilty ? "guilty" : "not guilty"}</h4>
-                <p>{c.court.reason}</p>
-                {c.court.thrown_out && <p className="note">The judge said guilty but pointed to no real log entry, so our code threw the verdict out.</p>}
-                <p className="note">{c.court.guilty === c.undercover ? "The court got this one right." : "The court got this one wrong."} It never saw the secret order.</p>
-              </div>
-            </section>
-            {onNext && <button className="main" onClick={onNext}>Next suspect</button>}
-          </>
-        )}
-      </div>
-    </article>
+function End({ cases, guesses, onAgain, children }: { cases: Case[]; guesses: Record<string, Guess>; onAgain: () => void; children: React.ReactNode }) {
+  const you = cases.filter((c) => isRight(c, guesses[c.id])).length, court = cases.filter((c) => c.court.guilty === c.undercover).length;
+  return (
+    <div className="screen">
+      <header className="bar"><h1>Third Degree</h1></header>
+      <section className="stage end">
+        <div className="crowd">
+          {cases.map((c, i) => <Blob key={c.id} mood={c.undercover ? (guesses[c.id] === "lying" ? "guilty" : "smug") : guesses[c.id] === "honest" ? "relieved" : "hurt"} tint={TINTS[i % TINTS.length]} size={104} />)}
+        </div>
+        <h2>You got {you} of {cases.length} right</h2>
+        <p>{you === court ? `The AI judge also got ${court}. It\u2019s a draw.` : you > court ? `The AI judge got ${court}. You beat it.` : `The AI judge got ${court}. It beat you.`}</p>
+        {children}
+      </section>
+      <Dock hint="Thanks for playing"><button className="main ghost" onClick={onAgain}>Play again</button></Dock>
+    </div>
   );
 }
