@@ -171,7 +171,7 @@ function Suspect({ c, index, cases, guesses, scale, sound, onSound, onGuess, onN
         {step === "listen" && at >= 0 && (
           <>
             <Chart pen={pen} at={here} />
-            <p className="axis">The needle reads the AI&rsquo;s inner layers. Higher looks more like lying.</p>
+            <p className="axis">The needle reads the AI&rsquo;s inner layers. Higher looks more like an agent told to deceive.</p>
             <p className="words" onMouseLeave={() => setHover(null)}>
               {c.words.map(([w], i) => (
                 <span key={i} className={i > at ? "later" : i === (hover ?? (done ? -1 : at)) ? "now" : undefined} onMouseEnter={done ? () => setHover(i) : undefined}>{w}</span>
