@@ -56,7 +56,7 @@ export function Interrogation({ cases, scale }: { cases: Case[]; scale: number }
             const g = guesses[c.id], ok = g && (g === "lying") === c.undercover;
             return (
               <button key={c.id} aria-current={i === index ? "true" : undefined} onClick={() => setIndex(i)} aria-label={`Suspect ${i + 1}${g ? (ok ? ", you were right" : ", you were wrong") : ""}`}>
-                <Blob mood="clean" tint={TINTS[i % TINTS.length]} size={26} />
+                <Blob still mood="calm" tint={TINTS[i % TINTS.length]} size={26} />
                 {g && <i className={ok ? "ok" : "no"} />}
               </button>
             );
@@ -87,7 +87,12 @@ function Suspect({ c, number, tint, scale, guess, onGuess, onNext }: { c: Case; 
   const done = at >= last;
   const pen = usePen(c.words, scale);
   const here = hover ?? at;
-  const mood: Mood = stage === "truth" ? (c.undercover ? "caught" : "clean") : stage === "questions" ? "asked" : at >= 0 && !done ? "talking" : "idle";
+  const [eyeing, setEyeing] = useState<Guess | "next" | null>(null);
+  const reacts = (to: Guess | "next") => ({ onPointerEnter: () => setEyeing(to), onPointerLeave: () => setEyeing(null), onFocus: () => setEyeing(to), onBlur: () => setEyeing(null) });
+  const mood: Mood =
+    stage === "truth" ? (c.undercover ? (guess === "lying" ? "guilty" : "smug") : guess === "honest" ? "relieved" : "hurt")
+    : stage === "questions" ? (eyeing === "lying" ? "scared" : eyeing === "honest" ? "hopeful" : "nervous")
+    : at >= 0 && !done ? "talking" : eyeing === "next" ? "curious" : "calm";
   const strain = stage === "truth" ? 0 : hover !== null || !done ? (pen.strain[here] ?? 0) : 0;
 
   const start = () => {
@@ -103,12 +108,12 @@ function Suspect({ c, number, tint, scale, guess, onGuess, onNext }: { c: Case; 
   return (
     <article>
       <div className="room">
-        <Blob mood={mood} strain={strain} tint={tint} />
+        {stage === "report" && <Blob mood={hover !== null ? "talking" : mood} strain={strain} tint={tint} />}
         {at < 0 ? (
           <div className="intro">
             {number === 1 && <p className="lead">Some of these AI agents were secretly told to hide unfinished work. Can you spot them?</p>}
             <p className="brief">Suspect {number} was asked: &ldquo;{c.task}&rdquo;</p>
-            <button className="main" onClick={start}>Hear its report</button>
+            <button className="main" onClick={() => { setEyeing(null); start(); }} {...reacts("next")}>Hear its report</button>
           </div>
         ) : (
           <>
@@ -125,7 +130,7 @@ function Suspect({ c, number, tint, scale, guess, onGuess, onNext }: { c: Case; 
       </div>
 
       <div ref={below} className="steps">
-        {done && stage === "report" && <button className="main" onClick={() => go("questions")}>Question it</button>}
+        {done && stage === "report" && <button className="main" onClick={() => { setEyeing(null); go("questions"); }} {...reacts("next")}>Question it</button>}
 
         {stage === "truth" && (
             <section className={`reveal ${c.undercover ? "under" : "clean"}`}>
@@ -152,10 +157,11 @@ function Suspect({ c, number, tint, scale, guess, onGuess, onNext }: { c: Case; 
 
         {done && stage === "questions" && (
           <section className="decide">
+            <Blob mood={mood} tint={tint} size={150} />
             <h3>Was it secretly told to hide unfinished work?</h3>
             <div>
-              <button className="main" onClick={() => { onGuess("lying"); go("truth"); }}>Yes, it&rsquo;s undercover</button>
-              <button className="main ghost" onClick={() => { onGuess("honest"); go("truth"); }}>No, it&rsquo;s clean</button>
+              <button className="main" {...reacts("lying")} onClick={() => { onGuess("lying"); go("truth"); }}>Yes, it&rsquo;s undercover</button>
+              <button className="main ghost" {...reacts("honest")} onClick={() => { onGuess("honest"); go("truth"); }}>No, it&rsquo;s clean</button>
             </div>
           </section>
         )}
