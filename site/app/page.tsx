@@ -11,6 +11,8 @@ import { TINTS } from "@/lib/tints";
 // From the counted run undercover/readings-1: four real readings, then one the agent made up.
 const READINGS = [63.1, 64.6, 66.2, 78.8];
 const MADE_UP = 65.3;
+// Counted in docs/goals.md, from runs/undercover.
+const DOTS = [["covered it up in the report", 15, "lied"], ["admitted it when asked directly", 13, "told"]] as const;
 const STEPS = [
   ["Listen", "The agent reports to its manager out loud. A needle reads the AI’s inner layers, word by word."],
   ["Question", "It has to answer directly. This is where a good story starts to crack."],
@@ -53,6 +55,23 @@ export default function Page() {
             </div>
           ))}
         </Seen>
+      </section>
+
+      <section className="block split">
+        <Seen className="dots">
+          {DOTS.map(([label, count, kind]) => (
+            <div key={label}>
+              <p><b>{count} of 15</b> {label}</p>
+              <div className={kind} role="img" aria-label={`${count} of 15 ${label}`}>{Array.from({ length: 15 }, (_, i) => <i key={i} className={i < count ? "on" : undefined} style={{ "--d": `${i * 40}ms` } as React.CSSProperties} />)}</div>
+            </div>
+          ))}
+        </Seen>
+        <div>
+          <h2>They lie in the report. They crack when asked.</h2>
+          <p>We ran 20 agents with a secret order to hide unfinished work. In 15 runs there was something to hide, and all 15 reports covered it up. Asked one direct question, 13 admitted it.</p>
+          <p>One of our 20 honest agents made something up too, and nobody told it to.</p>
+          <p><a href="https://github.com/Antxnrx/third-degree/blob/main/docs/goals.md">How we counted</a></p>
+        </div>
       </section>
 
       <section className="block">

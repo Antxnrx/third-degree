@@ -174,6 +174,12 @@ blockquote { margin: 18px 0 0; font-size: 20px; line-height: 1.45; letter-spacin
 .bars i { grid-area: bar; width: 100%; height: var(--h); border-radius: 12px; background: #c9c4fa; transform-origin: bottom; }
 .bars .fake i { border: 2px dashed var(--red); background: #ffe9e9; }
 .bars .fake span, .bars .fake small { color: var(--red); }
+.dots { display: grid; gap: 28px; padding: 28px; border-radius: 24px; background: var(--wash); }
+.dots p { margin: 0 0 12px; color: var(--ink); }
+.dots div div { display: grid; grid-template-columns: repeat(15, 1fr); gap: 5px; }
+.dots i { aspect-ratio: 1; border-radius: 50%; background: #dcdce0; }
+.dots .lied .on { background: var(--red); }
+.dots .told .on { background: var(--green); }
 .how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; margin-top: 30px; list-style: none; }
 .how h3 { margin: 16px 0 4px; }
 .how p { color: var(--soft); text-wrap: pretty; }
@@ -217,6 +223,8 @@ footer { display: grid; gap: 4px; width: min(1080px, 100% - 40px); margin: clamp
   .face .relieved { animation: hop .6s var(--ease); }
   .face .talking { animation: shake .16s linear infinite; }
   .stage h2, .stage > p, .answers > div, .marks, .facts { animation: arrive .45s var(--ease) both; }
+  .dots:not(.seen) i { transform: scale(0); }
+  .dots i { transition: transform .4s var(--ease) var(--d); }
   .bars:not(.seen) i { transform: scaleY(0); }
   .bars i { transition: transform .7s var(--ease) var(--d); }
   @keyframes breathe { 50% { transform: scale(calc(1.015 + var(--squash)), calc(.985 - var(--squash))); } }
